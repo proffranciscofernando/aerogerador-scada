@@ -4,6 +4,8 @@ Análise de um ano de dados SCADA de uma turbina na Turquia (2018, medições a 
 
 **Relatório visual:** https://proffranciscofernando.github.io/aerogerador-scada/
 
+A aba [Explorar os dados](https://proffranciscofernando.github.io/aerogerador-scada/#explorar) recalcula tudo no navegador, com filtros de período, direção e velocidade do vento, e permite baixar a seleção em CSV.
+
 ## Resultados
 
 - A turbina gerou **11,0 GWh**, 88% do que a curva do fabricante previa para o mesmo vento. A diferença é de 1.554 MWh.

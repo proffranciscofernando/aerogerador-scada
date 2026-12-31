@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
@@ -10,6 +11,7 @@ import analise  # noqa: E402
 import banco  # noqa: E402
 import dados  # noqa: E402
 import modelo  # noqa: E402
+import pagina  # noqa: E402
 
 
 class Projeto(unittest.TestCase):
@@ -55,6 +57,16 @@ class Projeto(unittest.TestCase):
     def test_coursework_filter_reproduces_the_published_counts(self):
         f = modelo.coursework_filter(self.d)
         self.assertEqual((len(f), int(f.duplicated("instante").sum())), (38839, 849))
+
+    def test_packed_records_keep_totals_states_and_gaps(self):
+        p, _, e, g, s = np.frombuffer(pagina.pack(self.d), dtype="<u2").reshape(5, -1).astype(float)
+        ok = s != pagina.MISSING
+        self.assertEqual((len(s), int(ok.sum())), (52560, len(self.d)))
+        self.assertAlmostEqual((p[ok] / 10 - 10).sum() / 6000, self.d["energia_mwh"].sum(), places=1)
+        self.assertAlmostEqual((e[ok] / 10).sum() / 6000, self.d["esperada_mwh"].sum(), places=1)
+        sectors = np.bincount((g[ok] / 10 % 360 // 30).astype(int), minlength=12)
+        self.assertEqual(sectors.tolist(), np.bincount((self.d["direcao_graus"] % 360 // 30).astype(int), minlength=12).tolist())
+        self.assertEqual(int((s == 1).sum()), int((self.d["estado"] == "parada_com_vento").sum()))
 
 
 if __name__ == "__main__":

@@ -30,6 +30,11 @@ th,td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--grid)}th:f
 tr.on td{font-weight:600}a{color:var(--accent)}details{margin-top:12px}summary{cursor:pointer}footer{margin-top:24px;font-size:14px;color:var(--ink2)}
 section.card,details.card{margin-top:12px}.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--ink2);margin:0 0 8px}.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 :root{--mid:#8a8a85;--soft:#d2d2cd}@media (prefers-color-scheme:dark){:root{--mid:#858585;--soft:#464646}}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--grid);margin:20px 0 0}.tabs button{font:inherit;color:var(--ink2);background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;cursor:pointer}.tabs button[aria-selected=true]{color:var(--ink);font-weight:600;border-color:var(--accent)}
+.filters{align-items:end;margin:16px 0}.filters input,.row input{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--ctx);border-radius:6px;padding:7px 10px;max-width:100%}
+.btn{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--ctx);border-radius:6px;padding:9px 12px;cursor:pointer}.btn:hover{border-color:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin:0 0 10px}canvas{display:block;width:100%}#calendario rect.d{cursor:pointer}#lista tbody tr{cursor:pointer}#lista tbody tr:hover,#lista tbody tr:focus{background:var(--page)}
+:root{--warm:#c2571a}@media (prefers-color-scheme:dark){:root{--warm:#e07a3c}}
 .steps{padding-left:20px;margin:0;max-width:75ch}.steps li{margin-bottom:6px}table.txt td,table.txt th{text-align:left;vertical-align:top}
 </style>
 </head>
@@ -37,7 +42,9 @@ section.card,details.card{margin-top:12px}.leg{display:flex;flex-wrap:wrap;gap:6
 <main>
 <h1>Quanta energia um aerogerador deixou de gerar?</h1>
 <p class="sub">Um ano de medições a cada 10 minutos de uma turbina na Turquia, em 2018. A energia medida é comparada com a que a curva do fabricante prevê para o mesmo vento.</p>
-<div class="tiles" id="tiles" style="margin-top:20px"></div>
+<div class="tabs" role="tablist"><button role="tab" id="aba-resumo" aria-controls="resumo" aria-selected="true">Resumo</button><button role="tab" id="aba-explorar" aria-controls="explorar" aria-selected="false">Explorar os dados</button></div>
+<div id="resumo" role="tabpanel" aria-labelledby="aba-resumo">
+<div class="tiles" id="tiles" style="margin-top:16px"></div>
 <section class="card"><h2>1. Janeiro concentrou a maior perda</h2>
 <p class="note">Energia não gerada em cada mês, em MWh. Entre parênteses, a parcela do que era esperado.</p>
 <div class="leg"><span><i style="background:var(--accent)"></i>Parada com vento</span><span><i style="background:var(--mid)"></i>Gerando menos de 80% da curva</span><span><i style="background:var(--soft)"></i>Diferença perto da curva</span></div><div id="meses"></div></section>
@@ -46,6 +53,8 @@ section.card,details.card{margin-top:12px}.leg{display:flex;flex-wrap:wrap;gap:6
 <section class="card"><h2>3. Testado no futuro, o modelo perde para a curva do fabricante</h2>
 <p class="note">R² ao estimar a potência a partir do vento. Quanto mais perto de 1, melhor. As três primeiras linhas usam o mesmo algoritmo; muda só a forma de testar.</p><div id="r2"></div>
 <p class="note" style="margin-top:12px" id="n3"></p></section>
+<section class="card"><h2>4. Mês a mês, o modelo ganha em alguns e perde em outros</h2>
+<p class="note" id="n4"></p><div class="leg"><span><i style="background:var(--accent)"></i>Modelo</span><span><i style="background:var(--warm)"></i>Curva do fabricante</span></div><div id="mesmod"></div></section>
 <section class="card"><h2>O que mudou em relação aos trabalhos da pós-graduação</h2>
 <p class="note">Esta análise refaz três MVPs que entreguei na pós em Ciência de Dados da PUC-Rio, entre 2023 e 2024. Ao revisar, encontrei estes erros:</p>
 <div class="scroll"><table class="txt"><tr><th>Antes</th><th>Agora</th></tr>
@@ -61,6 +70,25 @@ section.card,details.card{margin-top:12px}.leg{display:flex;flex-wrap:wrap;gap:6
 <li><b>Faltam <span id="aus"></span> registros no ano.</b> Eles não foram estimados, então a energia real do ano pode ser maior que a mostrada.</li>
 <li><b>É uma só turbina, em um só ano.</b> O resultado não vale para outros parques.</li></ul></section>
 <details class="card"><summary>Ver os dados mensais em tabela</summary><div class="scroll" id="tabela"></div></details>
+</div>
+<div id="explorar" role="tabpanel" aria-labelledby="aba-explorar" hidden>
+<div class="filters">
+<label>Período<select id="mes"></select></label>
+<label>De<input type="date" id="de" min="2018-01-01" max="2018-12-31"></label>
+<label>Até<input type="date" id="ate" min="2018-01-01" max="2018-12-31"></label>
+<label>Direção do vento<select id="setor"></select></label>
+<label>Velocidade do vento<select id="faixa"></select></label>
+<button class="btn" id="limpar">Limpar filtros</button><button class="btn" id="csv">Baixar seleção (CSV)</button></div>
+<p class="note" id="aviso" role="status">Carregando as medições.</p>
+<div class="tiles" id="xtiles"></div>
+<section class="card"><h2>Onde está a perda</h2><div class="row"><label>Agrupar por<select id="grupo"><option value="mes">Mês</option><option value="hora">Hora do dia</option><option value="setor">Direção do vento</option><option value="vento">Velocidade do vento</option></select></label><label>Mostrar<select id="medida"><option value="mwh">Perda em MWh</option><option value="pct">Perda em % do esperado</option></select></label></div>
+<div class="leg"><span><i style="background:var(--accent)"></i>Parada com vento</span><span><i style="background:var(--mid)"></i>Gerando menos de 80% da curva</span><span><i style="background:var(--soft)"></i>Diferença perto da curva</span></div><div id="grupos"></div></section>
+<section class="card"><h2>Calendário de perdas</h2><p class="note">Cada quadrado é um dia. Quanto mais escuro, maior a perda. Toque em um dia para ver as medições dele. Contorno tracejado: faltam mais de 12 horas de registros.</p><div class="scroll"><div id="calendario" style="min-width:680px"></div></div></section>
+<section class="card" id="cdia"><h2 id="tdia"></h2><p class="note" id="ndia"></p><div class="row"><button class="btn" id="antes">Voltar</button><label>Início<input type="date" id="dia" min="2018-01-01" max="2018-12-31"></label><label>Janela<select id="janela"><option value="1">1 dia</option><option value="3">3 dias</option><option value="7">7 dias</option></select></label><button class="btn" id="depois">Avançar</button></div>
+<div class="leg"><span><i style="background:var(--accent)"></i>Potência medida</span><span><i style="background:var(--warm)"></i>Prevista pela curva</span><span><i style="background:var(--accent);opacity:.18"></i>Parada com vento</span></div><div id="serie"></div></section>
+<section class="card"><h2>Curva de potência</h2><p class="note" id="ncurva"></p><div class="leg"><span><i style="background:var(--accent)"></i>Parada com vento</span><span><i style="background:var(--mid)"></i>Menos de 80% da curva</span><span><i style="background:var(--soft)"></i>Perto da curva ou sem vento</span><span><i style="background:var(--warm)"></i>Curva do fabricante</span></div><canvas id="curva" role="img" aria-label="Potência medida por velocidade do vento"></canvas></section>
+<section class="card"><h2>Paradas com vento</h2><div class="row"><label>Duração mínima<select id="dur"><option value="0">Qualquer</option><option value="1" selected>1 hora</option><option value="6">6 horas</option><option value="12">12 horas</option></select></label><label>Ordenar por<select id="ordem"><option value="mwh">Maior perda</option><option value="h">Maior duração</option><option value="i">Data</option></select></label></div><p class="note" id="nlista"></p><div class="scroll"><div id="lista"></div></div></section>
+</div>
 <footer><p>Autor: Francisco Fernando Roberto Pereira. Dados: <a href="https://www.kaggle.com/datasets/berkerisen/wind-turbine-scada-dataset">Wind Turbine SCADA Dataset</a>, Kaggle.</p>
 <p><a href="https://github.com/proffranciscofernando/aerogerador-scada">Código, testes e método</a>. Trabalhos originais: <a href="https://github.com/proffranciscofernando/DataScience-PUCRio-MVP1">MVP 1</a>, <a href="https://github.com/proffranciscofernando/DataScience-PUCRio-MVP2">MVP 2</a> e <a href="https://github.com/proffranciscofernando/DataScience-PUCRio-MVP3">MVP 3</a>.</p></footer>
 </main>
@@ -82,6 +110,7 @@ function dots(box,rows){const W=Math.max(270,box.clientWidth),st=W<620,L=st?10:3
  [.8,.85,.9,.95,1].forEach(v=>{el("line",{x1:x(v),x2:x(v),y1:0,y2:H-22,stroke:"var(--grid)"},s);el("text",{x:x(v),y:H-6,"text-anchor":"middle"},s,fmt(v,2))});
  rows.forEach((r,i)=>{const y=i*h+(st?32:h/2),c=r.on?"var(--accent)":"var(--ink2)";el("text",st?{x:L,y:y-14,class:r.on?"on":""}:{x:L-14,y:y+4,"text-anchor":"end",class:r.on?"on":""},s,r.label);
   el("circle",{cx:x(r.v),cy:y,r:5.5,fill:r.ref?"var(--surface)":c,stroke:c,"stroke-width":2},s);el("text",{x:x(r.v)+12,y:y+4,class:r.on?"on":""},s,fmt(r.v,3));tip(el("rect",{x:0,y:i*h,width:W,height:h,class:"hit"},s),r.tip)});box.replaceChildren(s)}
+let redrawResumo=()=>{};
 fetch("dados.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(D=>{
  const A=D.analise,M=D.modelo,T=A.total[0],P=A.paradas,perda=T.esperada-T.energia,E=M.escada,C=M.curva_no_mesmo_teste,top=P.maiores[0];
  [[fmt(T.energia/1000,1)+" GWh","gerados nos registros de 2018."],[fmt(100*T.energia/T.esperada,0)+"%","do que a curva do fabricante previa para o mesmo vento."],[fmt(perda,0)+" MWh","deixaram de ser gerados em relação à curva."],[fmt(100*P.perda_total/perda,0)+"%","dessa perda veio de períodos com vento e turbina parada."]].forEach(([a,b])=>{const c=document.createElement("div"),x=document.createElement("b"),s=document.createElement("span");c.className="card tile";x.textContent=a;s.textContent=b;c.append(x,s);$("tiles").append(c)});
@@ -96,10 +125,17 @@ fetch("dados.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(D=>{
   bars($("paradas"),P.maiores.map(p=>({label:dt(p.inicio)===dt(p.fim)?dt(p.inicio):`${dt(p.inicio)} a ${dt(p.fim)}`,parts:[[p.perda_mwh,"var(--accent)"]],val:`${fmt(p.perda_mwh,0)} MWh, ${fmt(p.horas,0)} h`,tip:`Início: ${new Date(p.inicio).toLocaleString("pt-BR")}\nDuração: ${fmt(p.horas,1)} h\nPerda: ${fmt(p.perda_mwh,1)} MWh`})),104,104);
   const r=(label,o,x)=>({label,v:o.r2,...x,tip:`${label}\nR² ${fmt(o.r2,3)}\nErro médio ${fmt(o.mae_kw,0)} kW\n${fmt(o.n_teste,0)} registros no teste`});
   dots($("r2"),[r("Receita do MVP: dados filtrados, teste sorteado",E.filtrado_aleatorio),r("Todos os dados, teste sorteado",E.completo_aleatorio),r("Todos os dados, teste de outubro a dezembro",E.completo_temporal,{on:true}),r("Curva do fabricante, de outubro a dezembro",C,{ref:true})])};
+ const mm=M.mes_a_mes,win=mm.filter(r=>r.modelo.mae_kw<r.curva.mae_kw).length;
+ $("n4").textContent=`Erro médio em kW; menor é melhor. Em cada mês, o modelo foi treinado só com os meses anteriores. Ele errou menos que a curva em ${win} de ${mm.length} meses.`;
+ const drawM=()=>{const box=$("mesmod"),W=Math.max(270,box.clientWidth),L=82,R=46,h=30,H=mm.length*h+24,x=v=>L+v/300*(W-L-R),s=el("svg",{class:"bar",viewBox:`0 0 ${W} ${H}`});
+  [0,100,200,300].forEach(v=>{el("line",{x1:x(v),x2:x(v),y1:0,y2:H-22,stroke:"var(--grid)"},s);el("text",{x:x(v),y:H-6,"text-anchor":"middle"},s,v)});
+  mm.forEach((r,i)=>{const y=i*h+h/2,a=r.modelo.mae_kw,b=r.curva.mae_kw;el("text",{x:L-10,y:y+4,"text-anchor":"end"},s,MES[r.mes-1]);el("line",{x1:x(a),x2:x(b),y1:y,y2:y,stroke:"var(--ctx)","stroke-width":2},s);
+   [[b,"var(--warm)"],[a,"var(--accent)"]].forEach(([v,c])=>el("circle",{cx:x(v),cy:y,r:5.5,fill:c,stroke:"var(--surface)","stroke-width":2},s));tip(el("rect",{x:0,y:i*h,width:W,height:h,class:"hit"},s),`${MES[r.mes-1]}\nModelo: ${fmt(a,0)} kW\nCurva: ${fmt(b,0)} kW`)});box.replaceChildren(s)};
  const t=document.createElement("table"),hd=t.createTHead().insertRow();["Mês","Registros","Gerado (MWh)","Esperado (MWh)","Perda parada","Perda abaixo de 80%","Perto da curva"].forEach(c=>{const h=document.createElement("th");h.textContent=c;hd.append(h)});
  const tb=t.createTBody();A.por_mes.forEach(m=>{const w=tb.insertRow();[MES[m.mes-1],fmt(m.n,0),...["energia","esperada","perda_parada","perda_abaixo","perda_outras"].map(k=>fmt(m[k],1))].forEach(c=>w.insertCell().textContent=c)});$("tabela").append(t);
- draw();let z;addEventListener("resize",()=>{clearTimeout(z);z=setTimeout(draw,150)});
+ const all=()=>{if(!$("resumo").hidden){draw();drawM()}};redrawResumo=all;all();let z;addEventListener("resize",()=>{clearTimeout(z);z=setTimeout(all,150)});
 }).catch(()=>$("tiles").textContent="Não foi possível carregar os dados.");
 </script>
+<script src="explorar.js"></script>
 </body>
 </html>
