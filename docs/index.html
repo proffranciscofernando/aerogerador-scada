@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quanta energia um aerogerador deixou de gerar?</title>
+<meta name="description" content="Análise de um ano de dados SCADA de um aerogerador: energia perdida, paradas com vento e um modelo testado em meses futuros.">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--page:#f6f6f4;--surface:#fff;--ink:#191919;--ink2:#5c5c5c;--grid:#e4e4e0;--ctx:#b9b9b4;--accent:#257de0}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111;--surface:#191919;--ink:#efefef;--ink2:#a6a6a6;--grid:#303030;--ctx:#5f5f5f;--accent:#338ced}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:32px 16px 56px}
+h1{font-size:28px;line-height:1.2;margin:0 0 8px}h2{font-size:18px;margin:0 0 4px}
+p{margin:0 0 12px}.sub{color:var(--ink2);max-width:70ch}.note{color:var(--ink2);font-size:14px;margin:0 0 8px}
+.filters{display:flex;flex-wrap:wrap;gap:16px;margin:20px 0}
+label{min-width:0;font-size:14px;color:var(--ink2);display:grid;gap:4px}
+select{max-width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--ctx);border-radius:6px;padding:8px 10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:12px}
+.card{background:var(--surface);border:1px solid var(--grid);border-radius:8px;padding:16px;min-width:0}
+.tile b{display:block;font-size:28px;line-height:1.25;font-weight:600}.tile span{font-size:14px;color:var(--ink2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--ink2);font-size:12px}svg.bar text{paint-order:stroke;stroke:var(--surface);stroke-width:4px}svg text.on{fill:var(--ink);font-weight:600}
+.hit{fill:transparent}.hit:focus{outline:2px solid var(--accent)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--page);padding:6px 9px;border-radius:6px;font-size:13px;opacity:0;white-space:pre-line;z-index:2}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--grid)}th:first-child,td:first-child{text-align:left}
+tr.on td{font-weight:600}a{color:var(--accent)}details{margin-top:12px}summary{cursor:pointer}footer{margin-top:24px;font-size:14px;color:var(--ink2)}
+section.card,details.card{margin-top:12px}.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--ink2);margin:0 0 8px}.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+:root{--mid:#8a8a85;--soft:#d2d2cd}@media (prefers-color-scheme:dark){:root{--mid:#858585;--soft:#464646}}
+.steps{padding-left:20px;margin:0;max-width:75ch}.steps li{margin-bottom:6px}table.txt td,table.txt th{text-align:left;vertical-align:top}
+</style>
+</head>
+<body>
+<main>
+<h1>Quanta energia um aerogerador deixou de gerar?</h1>
+<p class="sub">Um ano de medições a cada 10 minutos de uma turbina na Turquia, em 2018. A energia medida é comparada com a que a curva do fabricante prevê para o mesmo vento.</p>
+<div class="tiles" id="tiles" style="margin-top:20px"></div>
+<section class="card"><h2>1. Janeiro concentrou a maior perda</h2>
+<p class="note">Energia não gerada em cada mês, em MWh. Entre parênteses, a parcela do que era esperado.</p>
+<div class="leg"><span><i style="background:var(--accent)"></i>Parada com vento</span><span><i style="background:var(--mid)"></i>Gerando menos de 80% da curva</span><span><i style="background:var(--soft)"></i>Diferença perto da curva</span></div><div id="meses"></div></section>
+<section class="card"><h2>2. Poucas paradas explicam a maior parte da perda parada</h2>
+<p class="note" id="n2"></p><div id="paradas"></div></section>
+<section class="card"><h2>3. Testado no futuro, o modelo perde para a curva do fabricante</h2>
+<p class="note">R² ao estimar a potência a partir do vento. Quanto mais perto de 1, melhor. As três primeiras linhas usam o mesmo algoritmo; muda só a forma de testar.</p><div id="r2"></div>
+<p class="note" style="margin-top:12px" id="n3"></p></section>
+<section class="card"><h2>O que mudou em relação aos trabalhos da pós-graduação</h2>
+<p class="note">Esta análise refaz três MVPs que entreguei na pós em Ciência de Dados da PUC-Rio, entre 2023 e 2024. Ao revisar, encontrei estes erros:</p>
+<div class="scroll"><table class="txt"><tr><th>Antes</th><th>Agora</th></tr>
+<tr><td>Dia e mês trocados em 18.403 registros</td><td>Formato da data declarado e coberto por teste</td></tr>
+<tr><td>Soma de potência apresentada como energia ("64,9 GW")</td><td>Potência multiplicada pelo tempo: <span id="gwh"></span> GWh</td></tr>
+<tr><td id="filtro"></td><td>Nenhum registro apagado; cada um recebe um estado</td></tr>
+<tr><td>R² de 0,996, com filtro sobre a resposta e sorteio de linhas</td><td>Teste nos três últimos meses, sem filtro</td></tr>
+<tr><td>Conclusão dizia pico ao meio-dia</td><td id="pico"></td></tr></table></div></section>
+<section class="card"><h2>Limites</h2><ul class="steps">
+<li><b>Os dados não dizem por que a turbina parou.</b> Pode ser manutenção, falha, gelo ou ordem da rede. Sem o registro de alarmes, não dá para separar.</li>
+<li><b>A perda depende da curva do fabricante.</b> Densidade do ar e erro do sensor de vento também afastam a medida da curva.</li>
+<li><b>O corte de 80% é uma escolha minha.</b> Ele separa os dois tipos de perda com a turbina ligada, mas não muda o total.</li>
+<li><b>Faltam <span id="aus"></span> registros no ano.</b> Eles não foram estimados, então a energia real do ano pode ser maior que a mostrada.</li>
+<li><b>É uma só turbina, em um só ano.</b> O resultado não vale para outros parques.</li></ul></section>
+<details class="card"><summary>Ver os dados mensais em tabela</summary><div class="scroll" id="tabela"></div></details>
+<footer><p>Autor: Francisco Fernando Roberto Pereira. Dados: <a href="https://www.kaggle.com/datasets/berkerisen/wind-turbine-scada-dataset">Wind Turbine SCADA Dataset</a>, Kaggle.</p>
+<p><a href="https://github.com/proffranciscofernando/aerogerador-scada">Código, testes e método</a>. Trabalhos originais: <a href="https://github.com/proffranciscofernando/DataScience-PUCRio-MVP1">MVP 1</a>, <a href="https://github.com/proffranciscofernando/DataScience-PUCRio-MVP2">MVP 2</a> e <a href="https://github.com/proffranciscofernando/DataScience-PUCRio-MVP3">MVP 3</a>.</p></footer>
+</main>
+<div id="tip" role="status"></div>
+<script>
+const $=i=>document.getElementById(i),NS="http://www.w3.org/2000/svg";
+const fmt=(v,d)=>v.toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
+const MES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+function el(n,a,p,t){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;p&&p.append(e);return e}
+function tip(node,text){const t=$("tip"),show=(x,y)=>{t.textContent=text;t.style.opacity=1;const w=t.offsetWidth;t.style.left=Math.max(4,Math.min(x+12,innerWidth-w-8))+"px";t.style.top=Math.max(4,y-t.offsetHeight-10)+"px"};
+ node.setAttribute("tabindex",0);node.setAttribute("role","img");node.setAttribute("aria-label",text.replace(/\n/g,", "));
+ node.onpointermove=e=>show(e.clientX,e.clientY);node.onpointerleave=node.onblur=()=>t.style.opacity=0;node.onfocus=()=>{const r=node.getBoundingClientRect();show(r.left,r.top)}}
+function bar(x,y,w,h){const r=Math.min(4,w);return `M${x},${y}h${w-r}q${r},0 ${r},${r}v${h-2*r}q0,${r} ${-r},${r}h${-(w-r)}z`}
+function bars(box,rows,L,R){const W=Math.max(270,box.clientWidth),h=30,s=el("svg",{class:"bar",viewBox:`0 0 ${W} ${rows.length*h}`}),mx=Math.max(...rows.map(r=>r.parts.reduce((a,p)=>a+p[0],0))),k=(W-L-R)/mx;
+ rows.forEach((r,i)=>{const y=i*h+5;let x=L;el("text",{x:L-10,y:y+15,"text-anchor":"end"},s,r.label);
+  r.parts.forEach(([v,c],j)=>{const w=Math.max(0,v*k-(j<r.parts.length-1?2:0));if(w>.5)el("path",{d:j===r.parts.length-1?bar(x,y,w,20):`M${x},${y}h${w}v20h${-w}z`,fill:c},s);x+=v*k});
+  el("text",{x:x+8,y:y+15},s,r.val);tip(el("rect",{x:0,y:y-5,width:W,height:h,class:"hit"},s),r.tip)});box.replaceChildren(s)}
+function dots(box,rows){const W=Math.max(270,box.clientWidth),st=W<620,L=st?10:330,R=60,h=st?46:32,H=rows.length*h+24,x=v=>L+(v-.8)/.2*(W-L-R),s=el("svg",{class:"bar",viewBox:`0 0 ${W} ${H}`});
+ [.8,.85,.9,.95,1].forEach(v=>{el("line",{x1:x(v),x2:x(v),y1:0,y2:H-22,stroke:"var(--grid)"},s);el("text",{x:x(v),y:H-6,"text-anchor":"middle"},s,fmt(v,2))});
+ rows.forEach((r,i)=>{const y=i*h+(st?32:h/2),c=r.on?"var(--accent)":"var(--ink2)";el("text",st?{x:L,y:y-14,class:r.on?"on":""}:{x:L-14,y:y+4,"text-anchor":"end",class:r.on?"on":""},s,r.label);
+  el("circle",{cx:x(r.v),cy:y,r:5.5,fill:r.ref?"var(--surface)":c,stroke:c,"stroke-width":2},s);el("text",{x:x(r.v)+12,y:y+4,class:r.on?"on":""},s,fmt(r.v,3));tip(el("rect",{x:0,y:i*h,width:W,height:h,class:"hit"},s),r.tip)});box.replaceChildren(s)}
+fetch("dados.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(D=>{
+ const A=D.analise,M=D.modelo,T=A.total[0],P=A.paradas,perda=T.esperada-T.energia,E=M.escada,C=M.curva_no_mesmo_teste,top=P.maiores[0];
+ [[fmt(T.energia/1000,1)+" GWh","gerados nos registros de 2018."],[fmt(100*T.energia/T.esperada,0)+"%","do que a curva do fabricante previa para o mesmo vento."],[fmt(perda,0)+" MWh","deixaram de ser gerados em relação à curva."],[fmt(100*P.perda_total/perda,0)+"%","dessa perda veio de períodos com vento e turbina parada."]].forEach(([a,b])=>{const c=document.createElement("div"),x=document.createElement("b"),s=document.createElement("span");c.className="card tile";x.textContent=a;s.textContent=b;c.append(x,s);$("tiles").append(c)});
+ $("n2").textContent=`Dez paradas somam ${fmt(P.perda_dez_maiores,0)} dos ${fmt(P.perda_total,0)} MWh perdidos com a turbina parada. A maior durou ${fmt(top.horas,1)} horas e custou ${fmt(top.perda_mwh,0)} MWh.`;
+ $("n3").textContent=`O R² de 0,996 publicado no MVP usava outro algoritmo e a mesma receita da primeira linha. No teste final, o erro médio do modelo foi de ${fmt(E.completo_temporal.mae_kw,0)} kW e o da curva, ${fmt(C.mae_kw,0)} kW. O vento sozinho não avisa que a turbina vai parar. Não ajustei o modelo depois de ver esse resultado.`;
+ $("gwh").textContent=fmt(T.energia/1000,1);$("aus").textContent=fmt(A.registros_ausentes,0);
+ $("filtro").textContent=`Filtro apagou ${fmt(M.filtro_original.removidas,0)} registros, inclusive as paradas, e duplicou ${fmt(M.filtro_original.duplicadas,0)}`;
+ const hh=[...A.por_hora].sort((a,b)=>b.potencia_media-a.potencia_media);$("pico").textContent=`Maior média às ${hh[0].hora}h e menor às ${hh.at(-1).hora}h`;
+ const dt=s=>new Date(s).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
+ const draw=()=>{
+  bars($("meses"),A.por_mes.map(m=>{const t=m.esperada-m.energia;return{label:MES[m.mes-1],parts:[[m.perda_parada,"var(--accent)"],[m.perda_abaixo,"var(--mid)"],[m.perda_outras,"var(--soft)"]],val:`${fmt(t,0)} (${fmt(100*t/m.esperada,0)}%)`,tip:`${MES[m.mes-1]}: ${fmt(t,0)} MWh perdidos\nParada com vento: ${fmt(m.perda_parada,0)}\nAbaixo de 80% da curva: ${fmt(m.perda_abaixo,0)}\nPerto da curva: ${fmt(m.perda_outras,0)}\nGerado: ${fmt(m.energia,0)} de ${fmt(m.esperada,0)} MWh`}}),82,84);
+  bars($("paradas"),P.maiores.map(p=>({label:dt(p.inicio)===dt(p.fim)?dt(p.inicio):`${dt(p.inicio)} a ${dt(p.fim)}`,parts:[[p.perda_mwh,"var(--accent)"]],val:`${fmt(p.perda_mwh,0)} MWh, ${fmt(p.horas,0)} h`,tip:`Início: ${new Date(p.inicio).toLocaleString("pt-BR")}\nDuração: ${fmt(p.horas,1)} h\nPerda: ${fmt(p.perda_mwh,1)} MWh`})),104,104);
+  const r=(label,o,x)=>({label,v:o.r2,...x,tip:`${label}\nR² ${fmt(o.r2,3)}\nErro médio ${fmt(o.mae_kw,0)} kW\n${fmt(o.n_teste,0)} registros no teste`});
+  dots($("r2"),[r("Receita do MVP: dados filtrados, teste sorteado",E.filtrado_aleatorio),r("Todos os dados, teste sorteado",E.completo_aleatorio),r("Todos os dados, teste de outubro a dezembro",E.completo_temporal,{on:true}),r("Curva do fabricante, de outubro a dezembro",C,{ref:true})])};
+ const t=document.createElement("table"),hd=t.createTHead().insertRow();["Mês","Registros","Gerado (MWh)","Esperado (MWh)","Perda parada","Perda abaixo de 80%","Perto da curva"].forEach(c=>{const h=document.createElement("th");h.textContent=c;hd.append(h)});
+ const tb=t.createTBody();A.por_mes.forEach(m=>{const w=tb.insertRow();[MES[m.mes-1],fmt(m.n,0),...["energia","esperada","perda_parada","perda_abaixo","perda_outras"].map(k=>fmt(m[k],1))].forEach(c=>w.insertCell().textContent=c)});$("tabela").append(t);
+ draw();let z;addEventListener("resize",()=>{clearTimeout(z);z=setTimeout(draw,150)});
+}).catch(()=>$("tiles").textContent="Não foi possível carregar os dados.");
+</script>
+</body>
+</html>
